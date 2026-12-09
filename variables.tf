@@ -32,24 +32,26 @@ Optional:
         - password (required)
         - timeout_in_seconds (optional)
         - username (required)
+    - timeouts (block):
+        - create (optional)
 EOT
 
   type = map(object({
     gateway_name                                = string
     gateway_timezone                            = string
-    tags                                        = optional(map(string))
-    smb_security_strategy                       = optional(string)
-    smb_guest_password                          = optional(string)
-    smb_file_share_visibility                   = optional(bool)
-    region                                      = optional(string)
-    medium_changer_type                         = optional(string)
-    gateway_vpc_endpoint                        = optional(string)
-    gateway_type                                = optional(string)
-    gateway_ip_address                          = optional(string)
-    cloudwatch_log_group_arn                    = optional(string)
-    average_upload_rate_limit_in_bits_per_sec   = optional(number)
-    average_download_rate_limit_in_bits_per_sec = optional(number)
     activation_key                              = optional(string)
+    average_download_rate_limit_in_bits_per_sec = optional(number)
+    average_upload_rate_limit_in_bits_per_sec   = optional(number)
+    cloudwatch_log_group_arn                    = optional(string)
+    gateway_ip_address                          = optional(string)
+    gateway_type                                = optional(string)
+    gateway_vpc_endpoint                        = optional(string)
+    medium_changer_type                         = optional(string)
+    region                                      = optional(string)
+    smb_file_share_visibility                   = optional(bool)
+    smb_guest_password                          = optional(string)
+    smb_security_strategy                       = optional(string)
+    tags                                        = optional(map(string))
     tags_all                                    = optional(map(string))
     tape_drive_type                             = optional(string)
     maintenance_start_time = optional(object({
@@ -65,6 +67,9 @@ EOT
       password            = string
       timeout_in_seconds  = optional(number)
       username            = string
+    }))
+    timeouts = optional(object({
+      create = optional(string)
     }))
   }))
   validation {
@@ -89,7 +94,7 @@ EOT
         (can(regex("^[ -\\.0-\\[\\]-~]*[!-\\.0-\\[\\]-~][ -\\.0-\\[\\]-~]*$", v.gateway_name))) && (length(v.gateway_name) >= 2 && length(v.gateway_name) <= 255)
       )
     ])
-    error_message = "all of: must be between 2 and 255 characters"
+    error_message = "all of: must match ^[ -\\.0-\\[\\]-~]*[!-\\.0-\\[\\]-~][ -\\.0-\\[\\]-~]*$; must be between 2 and 255 characters"
   }
   validation {
     condition = alltrue([
@@ -97,7 +102,15 @@ EOT
         (can(regex("^GMT[+-][0-9]{1,2}:[0-9]{2}$", v.gateway_timezone))) || (can(regex("^GMT$", v.gateway_timezone)))
       )
     ])
-    error_message = "any of: "
+    error_message = "any of: must match ^GMT[+-][0-9]{1,2}:[0-9]{2}$; must match ^GMT$"
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.storagegateway_gateways : (
+        v.gateway_type == null || (contains(["CACHED", "FILE_FSX_SMB", "FILE_S3", "STORED", "VTL", "VTL_SNOW"], v.gateway_type))
+      )
+    ])
+    error_message = "must be one of: \"CACHED\", \"FILE_FSX_SMB\", \"FILE_S3\", \"STORED\", \"VTL\", \"VTL_SNOW\""
   }
   validation {
     condition = alltrue([
@@ -118,10 +131,18 @@ EOT
   validation {
     condition = alltrue([
       for k, v in var.storagegateway_gateways : (
+        v.medium_changer_type == null || (contains(["AWS-Gateway-VTL", "IBM-03584L32-0402", "STK-L700"], v.medium_changer_type))
+      )
+    ])
+    error_message = "must be one of: \"AWS-Gateway-VTL\", \"IBM-03584L32-0402\", \"STK-L700\""
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.storagegateway_gateways : (
         v.smb_active_directory_settings == null || (v.smb_active_directory_settings.domain_controllers == null || (alltrue([for x in v.smb_active_directory_settings.domain_controllers : (can(regex("^(([0-9A-Za-z-]*[0-9A-Za-z])\\.)*([0-9A-Za-z-]*[0-9A-Za-z])(:(\\d+))?$", x))) && (length(x) >= 6 && length(x) <= 1024)])))
       )
     ])
-    error_message = "all of: must be between 6 and 1024 characters"
+    error_message = "all of: must match ^(([0-9A-Za-z-]*[0-9A-Za-z])\\.)*([0-9A-Za-z-]*[0-9A-Za-z])(:(\\d+))?$; must be between 6 and 1024 characters"
   }
   validation {
     condition = alltrue([
@@ -145,8 +166,16 @@ EOT
         v.smb_guest_password == null || ((can(regex("^[ -~]+$", v.smb_guest_password))) && (length(v.smb_guest_password) >= 6 && length(v.smb_guest_password) <= 512))
       )
     ])
-    error_message = "all of: must be between 6 and 512 characters"
+    error_message = "all of: must match ^[ -~]+$; must be between 6 and 512 characters"
   }
-  # Note: 11 additional provider-side validators are enforced at apply time but not mirrored as validation{} blocks here (bespoke or non-mechanically-translatable).
+  validation {
+    condition = alltrue([
+      for k, v in var.storagegateway_gateways : (
+        v.tape_drive_type == null || (contains(["IBM-ULT3580-TD5"], v.tape_drive_type))
+      )
+    ])
+    error_message = "must be one of: \"IBM-ULT3580-TD5\""
+  }
+  # Note: 8 additional provider-side validators are enforced at apply time but not mirrored as validation{} blocks here (bespoke or non-mechanically-translatable).
 }
 
